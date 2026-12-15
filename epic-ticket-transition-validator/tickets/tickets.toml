@@ -1,0 +1,31 @@
+# 史诗 epic-ticket-transition-validator 商定好的子项。
+# 表的顺序就是构建顺序。`id` 永久不变，绝不复用。
+# next_id = 3
+
+[[entry]]
+id = 1
+type = "story"
+title = "用命令行校验单条与批量流转并汇总"
+description = "人在命令行提交一条或多条流转记录，得到每条记录的合法判定、不合法时违反的规则，以及批量汇总。判定规则与 Agent 标 done 被拒这条硬规则由覆盖五类情况的单元测试证明。"
+verify = "在仓库根目录对记录（T-1，built，done，agent）运行命令行，看到不合法及“done 只能由人标记”；对（T-1，built，done，human）看到合法；对含三条记录的批量输入看到三条判定和总条数、合法条数、不合法条数；python3 -m unittest 全部通过。"
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12"]
+invariants = ["INV-1", "INV-2"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true # 高风险：先由一个人评审工单或计划
+
+[[entry]]
+id = 2
+type = "story"
+title = "在 Web 界面查看校验结果"
+description = "人在浏览器里提交流转记录，看到每条记录的判定、不合法时违反的规则，以及批量汇总；判定与命令行一致。"
+verify = "在浏览器打开界面，提交（T-1，built，done，agent）与（T-1，built，done，human）两条记录，看到不合法与合法两条判定及各自原因，汇总显示总条数 2、合法 1、不合法 1。"
+covers = ["REQ-13", "REQ-14", "REQ-15"]
+invariants = ["INV-1", "INV-2"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+unknown = "Web 界面的输入方式（逐条表单、粘贴批量或上传文件）、页面布局与状态由谁定？建议在新对话中找 Sally（UX）；未定前不开始。"
