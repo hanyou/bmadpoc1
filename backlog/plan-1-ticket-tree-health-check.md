@@ -95,6 +95,7 @@ context: []
 
 ## Plan Change Log
 
+- MR（feature/requirement-2-20261215-0958 → main）：`gh pr create` 因 `gh` 未授权、环境无 API 令牌而未能执行（未借用 git 凭据助手的令牌）。打开 MR 的一次性链接：<https://github.com/hanyou/bmadpoc1/compare/main...feature/requirement-2-20261215-0958?expand=1>（标题与正文见 amelia-summary.md）。远端分支已推送：`refs/heads/feature/requirement-2-20261215-0958` = `9d04a31`，`refs/heads/main` = `7f15979`。
 ## Review Triage Log
 
 ### 第 1 轮（quick；baseline 3b91038）
