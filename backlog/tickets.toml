@@ -1,0 +1,18 @@
+# backlog/ 里独立的叶子：没有史诗时用本地 REQ-01.. ID，不编造史诗 id。
+# 表的顺序就是构建顺序。`id` 永久不变，绝不复用。
+# 这里没有 status：计划携带 `status`；`tickets.py mirror` 把 `tracker_status` 写到叶子上。
+# next_id = 2
+
+[[entry]]
+id = 1
+type = "story"
+title = "扫描工单树并报告健康问题"
+description = "人在命令行对一个或多个工单树目录运行健康检查，得到每条问题（文件、故事、检查项）和按检查项汇总的问题数。检查只读工单文件，自动修复不在本故事内。"
+verify = "在仓库根目录对健康的样本工单树运行命令行，看到问题总数 0；对有问题的样本看到非法状态、解析失败、悬空引用、未细化却可构建、done 缺验收记录各至少一条及汇总；python3 -m unittest 全部通过且不少于 55 个用例。"
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13"]
+invariants = ["INV-1", "INV-2"]
+after = ["epic-ticket-transition-validator"] # 现有校验器（状态定义）与其 55 个测试须已在基线中
+hitl = false
+risk = "medium"
+refine = true
+unknown = "请确认两点后再开始：(1) 故事的 status 读自哪里——源需求写的是 tickets.toml，但现有工单树的 status 只在计划文件 plan-*.md 的 frontmatter 里，tickets.toml 条目没有 status 键；(2) done 故事的“验收记录”是哪个字段、写在哪个文件？现有工单树里没有任何验收记录字段。"
