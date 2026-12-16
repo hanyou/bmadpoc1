@@ -206,7 +206,7 @@ Rejected:
 基线：`8402508f3e29cc46819fc76d802b6b213ce4cbbd`。被评审 commit：`5804ab0b20f667f0e100028edcd8847e059a94e6`。以下四项均为 low、非阻断；本次评审未修改代码，也未应用任何补丁。
 
 1. `ticket_tree_health_check.py` 第 16 行（docstring）与第 370 行（argparse `description`）：退出码说明只列"2 解析失败或目录不存在"。运行 `python3 ticket_tree_health_check.py backlog --format xml; echo "rc=$?"` 得 rc=2、stdout 0 字节，说明参数用法错误同样返回 2。修复后两处说明应写明：参数用法错误（含非法或缺失 `--format`）也返回 2，此时标准输出为空、用法提示在标准错误。检查：`python3 -m unittest` 119 个通过（`test_help_mentions_the_format_flag` 只断言含 `--format {text,json}`），`grep -n "退出码" ticket_tree_health_check.py` 能看到补充的说明；注意不得写入任何状态字面量（INV-1）。
-2. `backlog/plan-2-json-output-health-check.md` 第 100 行：把"low 2（已补丁）/ false 17""2 项代码补丁"改为与表一致的"low 10 / false 10"，代码补丁 1 项（#16），计划非冻结节修正 5 项（#4、#5、#9、#11、#16 中除 #16 外为计划修正；#18 为驳回）。检查：对表内判定列计数得 low 10、false 10。
+2. `backlog/plan-2-json-output-health-check.md` 第 100 行：把"low 2（已补丁）/ false 17""2 项代码补丁"改为与表一致的"low 10 / false 10"，代码补丁 1 项（#16），计划非冻结节修正 4 项（#4、#5、#9、#11）。检查：对表内判定列计数得 low 10、false 10。
 3. 同文件 Design Notes 示例（约第 133–141 行）：用 `python3 ticket_tree_health_check.py /nonexistent-dir --format json` 的真实输出替换压缩写法。检查：示例可被 `json.loads` 解析且与命令输出解析结果相等。
 4. 同文件 Plan Change Log 的 MR 一行（约第 93 行）：补充该分支相对 `main` 还包含 requirement-1 的内容（校验器、其测试、转移矩阵、史诗目录）。检查：`git diff --stat origin/main...HEAD` 为 18 个文件。
 
