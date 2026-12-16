@@ -445,6 +445,182 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(output.getvalue().count(" 检查项="), 1 + len(ISSUE_TREE_EXPECTED))
 
 
+class JsonOutputTests(unittest.TestCase):
+    """--format json：与纯文本报告读取同一份问题列表和同一套计数。"""
+
+    JSON_CHECKS = (CHECK_PARSE, CHECK_STATUS, CHECK_DANGLING, CHECK_UNREFINED, CHECK_NO_RECORD, CHECK_MISSING_DIR)
+    ISSUE_KEYS = {"file", "story", "check", "detail"}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.healthy = str(make_healthy_tree(self.tmp.name))
+        self.issue = str(make_issue_tree(self.tmp.name))
+        self.broken = str(make_broken_tree(self.tmp.name))
+        self.missing = str(Path(self.tmp.name) / "nonexistent-dir")
+
+    def run_json(self, *trees):
+        completed = run_cli(*trees, "--format", "json")
+        self.assertEqual(completed.stderr, "")
+        self.assertTrue(completed.stdout.endswith("}\n"), completed.stdout)
+        return completed, json.loads(completed.stdout)
+
+    def assert_report_shape(self, report):
+        self.assertEqual(list(report), ["total_issues", "by_check", "issues"])
+        self.assertIs(type(report["total_issues"]), int)
+        self.assertEqual(list(report["by_check"]), list(self.JSON_CHECKS))
+        for count in report["by_check"].values():
+            self.assertIs(type(count), int)
+        self.assertEqual(sum(report["by_check"].values()), report["total_issues"])
+        self.assertEqual(report["total_issues"], len(report["issues"]))
+        for entry in report["issues"]:
+            self.assertEqual(set(entry), self.ISSUE_KEYS)
+            for key in self.ISSUE_KEYS:
+                self.assertIs(type(entry[key]), str, entry)
+
+    @staticmethod
+    def text_details(stdout):
+        details = []
+        for line in stdout.splitlines():
+            match = re.fullmatch(r"\d+\. 文件=(.+?) 故事=(.+?) 检查项=(.+?) 说明=(.+)", line)
+            if match:
+                details.append(match.groups())
+        return details
+
+    def test_REQ_10_healthy_tree_json_is_empty(self):
+        completed, report = self.run_json(self.healthy)
+        self.assert_report_shape(report)
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(report["total_issues"], 0)
+        self.assertEqual(report["issues"], [])
+        self.assertEqual(report["by_check"], dict.fromkeys(self.JSON_CHECKS, 0))
+
+    def test_REQ_02_REQ_07_issue_tree_json_structure(self):
+        completed, report = self.run_json(self.issue)
+        self.assert_report_shape(report)
+        self.assertEqual(completed.returncode, 1)
+        self.assertEqual(report["total_issues"], len(ISSUE_TREE_EXPECTED))
+        self.assertEqual(
+            [(Path(entry["file"]).name, entry["story"], entry["check"]) for entry in report["issues"]],
+            ISSUE_TREE_EXPECTED,
+        )
+        self.assertEqual(report["by_check"][CHECK_MISSING_DIR], 0)
+        self.assertEqual(report["by_check"][CHECK_UNREFINED], 1)
+        self.assertEqual(report["by_check"][CHECK_DANGLING], 2)
+
+    def test_REQ_09_broken_and_missing_directory_json(self):
+        completed, report = self.run_json(self.broken, self.missing)
+        self.assert_report_shape(report)
+        self.assertEqual(completed.returncode, 2)
+        self.assertEqual(report["total_issues"], 2)
+        # 多棵树按命令行顺序各报各的，不跨树重排：解析失败在前，目录不存在在后。
+        self.assertEqual([entry["check"] for entry in report["issues"]], [CHECK_PARSE, CHECK_MISSING_DIR])
+        self.assertEqual(report["by_check"][CHECK_PARSE], 1)
+        self.assertEqual(report["by_check"][CHECK_MISSING_DIR], 1)
+        self.assertEqual(report["issues"][1]["file"], self.missing)
+        self.assertEqual(report["issues"][1]["detail"], "目录不存在")
+
+    def test_REQ_08_json_issues_match_text_details_one_by_one(self):
+        for trees in ((self.healthy,), (self.issue,), (self.broken,), (self.issue, self.broken, self.missing)):
+            with self.subTest(trees=trees):
+                text = run_cli(*trees)
+                _, report = self.run_json(*trees)
+                expected = [(entry["file"], entry["story"], entry["check"], entry["detail"]) for entry in report["issues"]]
+                self.assertEqual(expected, self.text_details(text.stdout))
+                self.assertEqual(report["total_issues"], len(expected))
+                self.assertEqual(report["by_check"], self.text_counts(text.stdout))
+
+    def text_counts(self, stdout):
+        counts = dict.fromkeys(self.JSON_CHECKS, 0)
+        for line in stdout.splitlines():
+            if line.startswith("按检查项："):
+                for item in line[len("按检查项："):].split(" / "):
+                    name, count = item.rsplit(" ", 1)
+                    counts[name] = int(count)
+            elif line.startswith(CHECK_MISSING_DIR + "："):
+                counts[CHECK_MISSING_DIR] = int(line.rsplit("：", 1)[1])
+        return counts
+
+    def test_REQ_10_json_exit_codes_match_text_mode(self):
+        cases = ((self.healthy,), (self.issue,), (self.broken,), (self.missing,), (self.issue, self.broken, self.missing))
+        codes = []
+        for trees in cases:
+            with self.subTest(trees=trees):
+                text = run_cli(*trees)
+                completed, _ = self.run_json(*trees)
+                self.assertEqual(completed.returncode, text.returncode)
+                codes.append(completed.returncode)
+        self.assertEqual(codes, [0, 1, 2, 2, 2])
+
+    def test_REQ_01_format_text_is_identical_to_default(self):
+        for trees in ((self.healthy,), (self.issue,), (self.broken,), (self.missing,), (self.issue, self.healthy, self.broken)):
+            with self.subTest(trees=trees):
+                default = run_cli(*trees)
+                explicit = run_cli(*trees, "--format", "text")
+                self.assertEqual(explicit.stdout, default.stdout)
+                self.assertEqual(explicit.returncode, default.returncode)
+                self.assertEqual(explicit.stderr, "")
+                self.assertNotIn('"total_issues"', explicit.stdout)
+
+    def test_REQ_11_REQ_12_invalid_format_values_exit_2(self):
+        for arguments in (["--format", "xml"], ["--format=JSON"], ["--format"], ["--format", ""], ["--format=Text", self.issue]):
+            with self.subTest(arguments=arguments):
+                completed = run_cli(self.issue, *arguments)
+                self.assertEqual(completed.returncode, 2)
+                self.assertEqual(completed.stdout, "")
+                self.assertIn("--format", completed.stderr)
+                self.assertIn("usage: ticket_tree_health_check.py", completed.stderr)
+
+    def test_format_flag_is_accepted_before_the_trees(self):
+        completed, report = self.run_json(self.healthy)
+        reordered = run_cli("--format", "json", self.healthy)
+        self.assertEqual(reordered.stdout, completed.stdout)
+        self.assertEqual(reordered.returncode, 0)
+        self.assertEqual(report["total_issues"], 0)
+
+    def test_help_mentions_the_format_flag(self):
+        completed = run_cli("--help")
+        self.assertEqual(completed.returncode, 0)
+        self.assertIn("--format {text,json}", completed.stdout)
+        self.assertIn("--format", hc.__doc__)
+
+    def test_INV_2_json_runs_without_site_packages(self):
+        # 与 test_INV_2_imports_only_stdlib_modules 同样的隔离方式：-I 不把脚本目录放进 sys.path，
+        # 所以由调用方显式指定仓库根目录；-S 不加载 site-packages。
+        code = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import ticket_tree_health_check as hc\n"
+            "sys.exit(hc.main(sys.argv[2:]))\n"
+        )
+        commands = (
+            [sys.executable, "-I", "-S", "-c", code, str(REPO_ROOT)],
+            [sys.executable, "-S", str(SCRIPT)],
+        )
+        for command in commands:
+            with self.subTest(command=command[:4]):
+                completed = subprocess.run(
+                    [*command, self.issue, "--format", "json"],
+                    cwd=REPO_ROOT,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
+                self.assertEqual(completed.stderr, "")
+                self.assertEqual(completed.returncode, 1)
+                self.assert_report_shape(json.loads(completed.stdout))
+
+    def test_main_prints_json_once_with_trailing_newline(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(hc.main([self.issue, "--format", "json"]), 1)
+        self.assertEqual(output.getvalue(), hc.render_json(hc.check_tree(self.issue)) + "\n")
+
+    def test_render_json_keeps_chinese_unescaped(self):
+        rendered = hc.render_json(hc.check_tree(self.issue))
+        self.assertNotIn("\\u", rendered)
+        self.assertEqual(json.loads(rendered)["issues"][0]["check"], CHECK_STATUS)
+
+
 class FrontmatterTests(unittest.TestCase):
     def test_no_frontmatter(self):
         self.assertEqual(hc.parse_frontmatter("# 标题\n"), {})

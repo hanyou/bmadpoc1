@@ -2,14 +2,15 @@
 """工单树健康检查：只读扫描一个或多个工单树目录，报告健康问题。
 
 用法：
-    ticket_tree_health_check.py TREE [TREE ...]
+    ticket_tree_health_check.py [--format {text,json}] TREE [TREE ...]
 
 工单树有两种布局，都能读：
     TREE/tickets.toml、TREE/story-*.md、TREE/plan-*.md
     TREE/tickets/tickets.toml、TREE/tickets/story-*.md、TREE/plan-*.md
 
 故事的 status 读自计划文件 plan-*.md 的 frontmatter，没有计划的故事视为尚未开始。
-报告为纯文本：问题总数、五个检查项各自的问题数、逐条明细（文件、故事、检查项、说明）。
+报告默认为纯文本（--format text）：问题总数、五个检查项各自的问题数、逐条明细（文件、故事、检查项、说明）。
+--format json 把同一份问题列表输出为一个 JSON 对象，只含 total_issues、by_check、issues 三个键。
 本命令不写任何文件。
 
 退出码：0 健康；1 发现问题；2 解析失败或目录不存在（多棵树时取最高）。
@@ -17,6 +18,7 @@
 
 import argparse
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import re
 import sys
@@ -312,15 +314,20 @@ def exit_code(issues):
     return 1 if issues else 0
 
 
-def render_report(issues, trees=()):
-    """把问题列表渲染成纯文本报告。"""
-    counts = {check: 0 for check in CHECKS}
-    missing_dirs = 0
+def count_by_check(issues):
+    """按固定顺序统计各检查项的问题数；文本和 JSON 两种报告共用这一份计数。"""
+    checks = (*CHECKS, CHECK_MISSING_DIR)
+    counts = {check: 0 for check in checks}
     for issue in issues:
         if issue.check in counts:
             counts[issue.check] += 1
-        elif issue.check == CHECK_MISSING_DIR:
-            missing_dirs += 1
+    return counts
+
+
+def render_report(issues, trees=()):
+    """把问题列表渲染成纯文本报告。"""
+    counts = count_by_check(issues)
+    missing_dirs = counts[CHECK_MISSING_DIR]
     lines = [f"工单树健康检查：{', '.join(trees)}", f"问题总数：{len(issues)}"]
     lines.append("按检查项：" + " / ".join(f"{check} {counts[check]}" for check in CHECKS))
     if missing_dirs:
@@ -329,6 +336,23 @@ def render_report(issues, trees=()):
     for number, issue in enumerate(issues, 1):
         lines.append(f"{number}. 文件={issue.file} 故事={issue.story} 检查项={issue.check} 说明={issue.detail}")
     return "\n".join(lines)
+
+
+def render_json(issues):
+    """把问题列表渲染成 JSON 字符串：只含 total_issues、by_check、issues 三个键。
+
+    issues 按 check_tree 返回的顺序逐条映射，与纯文本明细同序（REQ-06、REQ-08）。
+    """
+    counts = count_by_check(issues)
+    report = {
+        "total_issues": len(issues),
+        "by_check": counts,
+        "issues": [
+            {"file": issue.file, "story": issue.story, "check": issue.check, "detail": issue.detail}
+            for issue in issues
+        ],
+    }
+    return json.dumps(report, indent=2, ensure_ascii=False)
 
 
 def _force_utf8_stdout():
@@ -346,9 +370,18 @@ def main(argv=None):
         description="只读扫描一个或多个工单树目录，报告健康问题。退出码：0 健康，1 有问题，2 解析失败或目录不存在。",
     )
     parser.add_argument("trees", nargs="+", metavar="TREE", help="工单树目录")
+    parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+        help="报告格式：text 为纯文本（默认），json 为只含 total_issues、by_check、issues 三个键的 JSON 对象",
+    )
     args = parser.parse_args(argv)
     issues = [issue for tree in args.trees for issue in check_tree(tree)]
-    print(render_report(issues, args.trees))
+    if args.format == "json":
+        print(render_json(issues))
+    else:
+        print(render_report(issues, args.trees))
     return exit_code(issues)
 
 
