@@ -90,6 +90,7 @@ context: []
 
 ## Plan Change Log
 
+- MR（feature/requirement-3-20261216-1006 → main）：`gh pr create` 因 `gh` 未登录、环境无 API 令牌而未能执行（未借用 git 凭据助手的令牌）。打开 MR 的一次性链接：<https://github.com/hanyou/bmadpoc1/compare/main...feature/requirement-3-20261216-1006?expand=1>（标题与正文见 amelia-summary.md）。远端分支已推送：`refs/heads/feature/requirement-3-20261216-1006` = `44845fe`（代码提交），其上再加本记录提交。注意该分支相对 `main` 还包含未合入的 `feature/requirement-2` 内容（健康检查本体）；若 requirement-2 先合入，本 MR 的差异只剩本次提交。
 - 第 1 轮评审（无回环）：按发现 #4、#5、#9、#11、#18 修正计划的 Verification（sh 可用、失败即报错、7 组树前后对照、JSON 结构断言）与 Design Notes（字段语义、示例自洽、检查项名来源、行号说明）。冻结块未改。
 
 ## Review Triage Log
