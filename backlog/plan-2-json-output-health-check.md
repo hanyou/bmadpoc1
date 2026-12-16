@@ -171,3 +171,43 @@ context: []
 - `python3 ticket_tree_health_check.py --format xml backlog; echo "rc=$?"` -- expected: stderr 含 `--format` 用法行，stdout 为空，`rc=2`
 - `python3 -S ticket_tree_health_check.py epic-ticket-transition-validator --format json | head -3` -- expected: JSON 开头几行（INV-2，不加载 site-packages；不能加 `-I`，它会让脚本找不到同目录的校验器模块，见 Implementation Notes）
 - `grep -nE "(^|[^A-Za-z0-9_-])(draft|ready-for-dev|in-progress|in-review|built|done|blocked|dropped)([^A-Za-z0-9_-]|$)" ticket_tree_health_check.py` -- expected: 零命中（INV-1）
+
+
+## Code Review
+
+### 2026-12-16
+
+REVIEW 节点（bmad-code-review thorough，无人值守，fixes=handoff）：0 个 decision-needed、4 个 patch、3 个 defer、12 个被拒绝；high 0、medium 0，无阻断问题。baseline `8402508f3e29cc46819fc76d802b6b213ce4cbbd` → 被评审 commit `5804ab0b20f667f0e100028edcd8847e059a94e6`（代码提交 `44845fedce5333a179c0fdb5688d6b985bfa983a`）。透镜：blind-hunter、edge-case-hunter、verification-gap（零缺口）、intent-alignment。本次评审未修改代码；验证探针在仓库根目录实际运行，结果见 amelia-summary.md 评审一节。
+
+- [ ] [Review][Patch] 第 1 轮 triage 头部计数与表不符 [backlog/plan-2-json-output-health-check.md:100] — 表内 20 行实为 low 10 / false 10（low：#3、4、5、9、10、11、13、14、15、16），代码补丁只有 #16 一项；头部"low 2 / false 17""2 项代码补丁"应改为此数。
+- [ ] [Review][Patch] 退出码说明未覆盖参数用法错误 [ticket_tree_health_check.py:16、:370] — docstring 的"退出码"与 argparse `description` 仍只写"2 解析失败或目录不存在"；非法或缺失 `--format` 同样返回 2 且 stdout 为空（REQ-11/12 的既定行为），说明里补一句。
+- [ ] [Review][Patch] Design Notes 示例不是真实排版 [backlog/plan-2-json-output-health-check.md:133-141] — 示例把 `by_check`、明细各写成一行；`python3 ticket_tree_health_check.py /nonexistent-dir --format json` 实际按 `indent=2` 逐键分行，换成真实输出。
+- [ ] [Review][Patch] Plan Change Log 的 MR 范围说明漏掉 requirement-1 内容 [backlog/plan-2-json-output-health-check.md:93] — `git diff --stat origin/main...HEAD` 为 18 个文件 2865 行，除健康检查本体外还含 `ticket_transition_validator.py`、其测试、`transition-matrix.md` 与史诗目录；只写"还包含 requirement-2 内容"会让人低估 MR 范围。
+- [x] [Review][Defer] 冻结矩阵 INV-2 行命令不可执行 [backlog/plan-2-json-output-health-check.md:51] — deferred: `python3 -I -S …` 在基线与当前都 `ModuleNotFoundError`（`-I` 不把脚本目录加入 `sys.path`），冻结块只有人能改；INV-2 本身成立（`-S` 探针与模块差集测试通过）。
+- [x] [Review][Defer] 被报告路径含代理字符时 print 抛 UnicodeEncodeError [ticket_tree_health_check.py:382] — deferred: 基线既有，文本模式在基线脚本上同样 traceback、rc=1；不是本变更造成。
+- [x] [Review][Defer] 故事 `refined: false` 与计划 `built` 使 backlog 树多报一条"未细化却可构建" [backlog/story-json-output-health-check.md:9] — deferred: 修复是编辑工单文件，转交 Sofia / 人工（人工门已批准，但 `refined` 未置 true；`tickets.toml` 条目 2 的 `refine = true` 与之不一致）。
+
+Rejected:
+- REQ-01 新旧逐字对照只在一次性脚本、不在测试集 — 故事要求"单元测试 + 命令行 diff"，两者都有；本次重跑 7 组树基线脚本与新脚本输出、退出码全部相同；把旧渲染器复制进测试只增加维护负担。
+- 冻结矩阵缺 REQ-13/14/15 行 — 位于人工持有的冻结块；三项由故事 Verification 表与 119 个用例覆盖。
+- `count_by_check` 静默丢弃未知检查项 — 13 处 `Issue` 构造的 check 全部取自六个常量，未知值不可达；守卫为基线既有写法。
+- `--for json` 等前缀缩写被接受 — argparse 默认行为，REQ-11 只约束值非法；值非法时仍退出码 2。
+- `render_json` 手写四字段映射 — 正是 REQ-07"恰好四个字符串字段"的落实。
+- Verification 管道命令不能以退出码判失败 — 每条命令写明期望输出；本次探针逐项显式捕获 rc 与 stdout 字节数。
+- REQ-08 测试 oracle 脆弱、转义路径零覆盖 — 正则与文本渲染器自身格式一致；文本格式的歧义为基线既有。
+- INV-2 新测试未证明 site-packages 未加载 — `-S` 即不加载；`import json` 由现有模块差集探针覆盖。
+- 计划记录的远端分支头已过时 — 原文"= 44845fe，其上再加本记录提交"与 origin 引用 `5804ab0` 一致。
+- 分支 / 计划 / 条目命名不一致 — 由平台与 PO 决定，不构成缺陷。
+- 测试钉住键序、结尾换行、不含 `\u` — 故事是"不要求"而非"禁止"；`list(report) == [...]` 同时承担 REQ-03。
+- 意图之外的小幅测试扩展 — 透镜自述无害且不与任何需求冲突。
+
+### 给编码智能体的修复说明（handoff）
+
+基线：`8402508f3e29cc46819fc76d802b6b213ce4cbbd`。被评审 commit：`5804ab0b20f667f0e100028edcd8847e059a94e6`。以下四项均为 low、非阻断；本次评审未修改代码，也未应用任何补丁。
+
+1. `ticket_tree_health_check.py` 第 16 行（docstring）与第 370 行（argparse `description`）：退出码说明只列"2 解析失败或目录不存在"。运行 `python3 ticket_tree_health_check.py backlog --format xml; echo "rc=$?"` 得 rc=2、stdout 0 字节，说明参数用法错误同样返回 2。修复后两处说明应写明：参数用法错误（含非法或缺失 `--format`）也返回 2，此时标准输出为空、用法提示在标准错误。检查：`python3 -m unittest` 119 个通过（`test_help_mentions_the_format_flag` 只断言含 `--format {text,json}`），`grep -n "退出码" ticket_tree_health_check.py` 能看到补充的说明；注意不得写入任何状态字面量（INV-1）。
+2. `backlog/plan-2-json-output-health-check.md` 第 100 行：把"low 2（已补丁）/ false 17""2 项代码补丁"改为与表一致的"low 10 / false 10"，代码补丁 1 项（#16），计划非冻结节修正 5 项（#4、#5、#9、#11、#16 中除 #16 外为计划修正；#18 为驳回）。检查：对表内判定列计数得 low 10、false 10。
+3. 同文件 Design Notes 示例（约第 133–141 行）：用 `python3 ticket_tree_health_check.py /nonexistent-dir --format json` 的真实输出替换压缩写法。检查：示例可被 `json.loads` 解析且与命令输出解析结果相等。
+4. 同文件 Plan Change Log 的 MR 一行（约第 93 行）：补充该分支相对 `main` 还包含 requirement-1 的内容（校验器、其测试、转移矩阵、史诗目录）。检查：`git diff --stat origin/main...HEAD` 为 18 个文件。
+
+未解决、不需要编码智能体处理：三条 defer（冻结矩阵 INV-2 行待人在 done 门确认；代理字符路径为基线既有；故事 `refined` 标志待 Sofia / 人工处理）。
