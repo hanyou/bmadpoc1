@@ -42,7 +42,7 @@ risk: medium
 - Must not change: 健康检查 shall 不修改任何工单文件。
 - Non-goal: 自动修复工单文件（源需求第 6 项）。修复会改写规格事实源，且每项检查的修复方式未定（见 Open question）；本故事只读。
 - Non-goal: 修改或扩展现有校验器 `ticket_transition_validator.py` 的判定规则；本故事只导入它的状态清单。
-- Non-goal: 报告的视觉排版（终端表格、Markdown 或 JSON）；见 Open question。
+- Non-goal: 报告的视觉排版（终端表格、Markdown 或 JSON）；JSON 模式已由源需求 issue-1797415560625094396 定下，见 Notes 的 Decision（2026-12-16），由条目 2 承接。
 
 ## Verification
 
@@ -81,6 +81,6 @@ Verify: 在仓库根目录运行构建者交付的运行命令检查真实的 `e
 - Assumption: 2026-12-15 源需求的"55 个测试"按当前分支 `test_ticket_transition_validator.py` 的 55 个用例计。
 - Assumption: 2026-12-15 运行环境为 Python 3.11+（标准库 `tomllib` 自 3.11 起提供）；当前构建环境为 Python 3.11.2。
 - Open question: done 故事的"验收记录"是哪个字段、写在哪个文件里？现有工单树没有这样的字段；未答复前 REQ-07 无法构建，条目保持 `unknown` 门控。负责人：用户 / John（PM）。
-- Open question: 报告的呈现格式（终端文本表格、Markdown 或 JSON）与有人读的"好看"由谁定？未定前构建者按命令行惯例自行选择。建议在新对话中找 Sally（UX）。负责人：用户 / Sally。
+- Decision: 2026-12-16 报告呈现格式由源需求 issue-1797415560625094396（平台工作项）定下：现有纯文本报告保持不变，另加 `--format json` 结构化输出，落在 backlog/story-json-output-health-check.md（条目 2）；本故事（条目 1）的 Non-goal 仍然成立，文本报告不再另做排版决定。
 - Open question: 自动修复是否要做？若要做，各检查项的修复规则（删悬空引用、退回 draft、补空验收字段……）与备份/预览方式是什么？负责人：用户 / John（PM）。
 - 预期发现：按分支 `feature/requirement-1-20261215-0736` 的现状，真实工单树里的 S1 故事为 `refined: false` 而计划状态为 `built`，REQ-06 会报告它；是否把该故事改为 `refined: true` 由人决定（构建者交接已提出），不在本故事内改动。
